@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# IDE / 本地工具配置
+.idea/
+.claude/
+
+# 模型权重与未完成的下载（体积较大，不随仓库提交；
+# 下载方式见 README / docs 展示页的“快速开始”）
+*.task
+*.pt
+*.pt.*
+*.part
+
+# 系统文件
+.DS_Store
+Thumbs.db

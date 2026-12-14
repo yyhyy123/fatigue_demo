@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fatigue Demo · 基于面部动作的实时疲劳驾驶检测</title>
+  <meta name="description" content="Fatigue Demo 是一个完全在本地运行的计算机视觉项目：结合 MediaPipe 人脸 / 手部关键点与 YOLO11s 目标检测，从眨眼、哈欠、视线、分心物品和手部动作五个维度实时评估驾驶疲劳。">
+  <meta name="theme-color" content="#070d18">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Fatigue Demo · 实时疲劳驾驶检测">
+  <meta property="og:description" content="MediaPipe + YOLO11s 驱动的本地实时疲劳驾驶检测项目展示。">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<!-- ===== SVG 图标库 ===== -->
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-mouth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="14.5" rx="2.6" ry="3.2"/><path d="M8 7.5c2.6-1.2 5.4-1.2 8 0"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r=".6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.2h2"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12.5V5.2a1.5 1.5 0 0 1 3 0V11m0-5.8V3.7a1.5 1.5 0 0 1 3 0V11m0-5.4a1.5 1.5 0 0 1 3 0V12m0-3.2a1.5 1.5 0 0 1 3 0V14c0 3.8-2.4 6.8-6.4 6.8-3 0-4.6-1.4-6.1-3.9l-2.2-3.6a1.5 1.5 0 0 1 2.2-2l.5.4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3.5 18a9 9 0 1 1 17 0"/><path d="M12 14l4.2-4.2"/><circle cx="12" cy="14" r="1.6"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8M12 16.5V21M12 7.3v3.6"/><circle cx="12" cy="13.2" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5a2 2 0 0 1 2-2h2l1.6-2.2h6.8L17 6.5h2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21 8.5 8.5 21a1.4 1.4 0 0 1-2 0L3 17.5a1.4 1.4 0 0 1 0-2L15.5 3a1.4 1.4 0 0 1 2 0L21 6.5a1.4 1.4 0 0 1 0 2z"/><path d="M7.5 10.5l2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 9.5h2a2.8 2.8 0 0 1 0 5.6h-2M7.5 2.5V5M11.5 2.5V5"/></symbol>
+  <symbol id="i-lift" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.41-5.25 5.69.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4.5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5L12 15l4.5-4.5M4 20h16"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L19.5 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="M10.3 3.7 2.3 17.4a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5"/><circle cx="12" cy="16.8" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-alert-octagon" viewBox="0 0 24 24"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M12 8v4.6"/><circle cx="12" cy="16" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.2 12.4l2.6 2.6 5-5.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".7" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<!-- ===== 导航 ===== -->
+<header class="site-nav" id="siteNav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top" aria-label="Fatigue Demo 首页">
+      <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-scan"></use></svg></span>
+      <span class="brand-name">Fatigue<span>Demo</span></span>
+    </a>
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="navLinks">
+      <svg class="icon nav-ico-menu" aria-hidden="true"><use href="#i-menu"></use></svg>
+      <svg class="icon nav-ico-close" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+    <nav class="nav-links" id="navLinks" aria-label="主导航">
+      <a href="#features">核心功能</a>
+      <a href="#pipeline">识别流程</a>
+      <a href="#gestures">手部动作</a>
+      <a href="#scoring">疲劳评分</a>
+      <a href="#engineering">工程设计</a>
+      <a href="#quickstart">快速开始</a>
+      <a class="btn btn-ghost btn-sm nav-github" href="https://github.com/yyhyy/fatigue_demo" target="_blank" rel="noopener">
+        <svg class="icon fill" aria-hidden="true"><use href="#i-github"></use></svg>源码
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ===== Hero ===== -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow"><i class="pulse-dot" aria-hidden="true"></i>Computer Vision · 实时疲劳驾驶检测</span>
+        <h1>基于面部动作的<br><span class="grad">实时疲劳驾驶检测</span></h1>
+        <p class="lead">
+          Fatigue Demo 是一个完全在本地运行的计算机视觉项目。它用 MediaPipe 捕捉人脸与手部关键点，
+          用 YOLO11s 识别手机与杯瓶，从眨眼、哈欠、视线、分心物品、手部动作五个维度实时评估驾驶员状态，
+          并在屏幕上给出综合疲劳评分与报警。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/yyhyy/fatigue_demo" target="_blank" rel="noopener">
+            <svg class="icon fill" aria-hidden="true"><use href="#i-github"></use></svg>查看源码
+          </a>
+          <a class="btn btn-ghost" href="#quickstart">
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow-down"></use></svg>快速开始
+          </a>
+        </div>
+        <ul class="chips" aria-label="技术栈">
+          <li class="chip">Python 3.10+</li>
+          <li class="chip">OpenCV</li>
+          <li class="chip">MediaPipe Tasks</li>
+          <li class="chip">Ultralytics YOLO11s</li>
+          <li class="chip">NumPy</li>
+        </ul>
+        <dl class="stats">
+          <div class="stat"><dt class="stat-label">人脸关键点</dt><dd class="stat-num" data-count="478">478</dd></div>
+          <div class="stat"><dt class="stat-label">手部关键点</dt><dd class="stat-num" data-count="21">21</dd></div>
+          <div class="stat"><dt class="stat-label">类分心物品</dt><dd class="stat-num" data-count="3">3</dd></div>
+          <div class="stat"><dt class="stat-label">维加权评分</dt><dd class="stat-num" data-count="5">5</dd></div>
+        </dl>
+      </div>
+
+      <div class="hero-visual">
+        <!-- 仪表盘交互示意 -->
+        <div class="hud" id="hud" data-scene="normal">
+          <div class="hud-bar">
+            <div class="hud-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="hud-window-title">Fatigue Detection Demo</span>
+            <span class="hud-live"><i aria-hidden="true"></i>LIVE</span>
+          </div>
+
+          <div class="hud-view" id="hudView" role="tabpanel" aria-label="仪表盘示意画面">
+            <svg class="hud-art" viewBox="0 0 520 420" role="img" aria-label="示意图：摄像头画面中叠加了人脸眼部与嘴唇关键线、手部骨架、物品检测框和仪表盘读数">
+              <defs>
+                <linearGradient id="hudBg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#0e1b31"/>
+                  <stop offset="1" stop-color="#081120"/>
+                </linearGradient>
+                <radialGradient id="hudGlow" cx="62%" cy="42%" r="58%">
+                  <stop offset="0" stop-color="#2f5d9c" stop-opacity=".42"/>
+                  <stop offset="1" stop-color="#2f5d9c" stop-opacity="0"/>
+                </radialGradient>
+                <pattern id="hudDots" width="24" height="24" patternUnits="userSpaceOnUse">
+                  <circle cx="1.5" cy="1.5" r="1" fill="#8fb4e8" opacity=".13"/>
+                </pattern>
+              </defs>
+              <rect width="520" height="420" fill="url(#hudBg)"/>
+              <rect width="520" height="420" fill="url(#hudDots)"/>
+              <rect width="520" height="420" fill="url(#hudGlow)"/>
+
+              <!-- 人物轮廓 -->
+              <path d="M150 420c10-58 71-88 180-88s170 30 180 88z" fill="#152440"/>
+              <rect x="305" y="262" width="50" height="52" rx="16" fill="#1a2b49"/>
+              <ellipse cx="254" cy="200" rx="10" ry="17" fill="#1c2d4a" stroke="#36517c" stroke-width="2"/>
+              <ellipse cx="406" cy="200" rx="10" ry="17" fill="#1c2d4a" stroke="#36517c" stroke-width="2"/>
+              <ellipse cx="330" cy="190" rx="76" ry="94" fill="#223650" stroke="#3a5784" stroke-width="2"/>
+              <path d="M256 170c5-49 34-76 74-76s69 27 74 76c-17-27-42-40-74-40s-57 13-74 40z" fill="#172843"/>
+              <path d="M280 154q18-9 36-3M344 151q18-6 36 3" fill="none" stroke="#456291" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M330 190q-6 20 3 27" fill="none" stroke="#3a5784" stroke-width="2.6" stroke-linecap="round"/>
+
+              <!-- 眼睛（睁开） -->
+              <g class="eyes-open">
+                <g transform="translate(298 184)">
+                  <path d="M-21 0 Q-10 -12 0 -12 Q10 -12 21 0 Q10 9 0 9 Q-10 9 -21 0Z" fill="none" stroke="#2ee66b" stroke-width="2.2" stroke-linejoin="round"/>
+                  <g class="iris"><circle cx="0" cy="-1" r="6.4" fill="#ffd84d"/><circle cx="0" cy="-1" r="2.4" fill="#0b1220"/></g>
+                </g>
+                <g transform="translate(362 184)">
+                  <path d="M-21 0 Q-10 -12 0 -12 Q10 -12 21 0 Q10 9 0 9 Q-10 9 -21 0Z" fill="none" stroke="#2ee66b" stroke-width="2.2" stroke-linejoin="round"/>
+                  <g class="iris"><circle cx="0" cy="-1" r="6.4" fill="#ffd84d"/><circle cx="0" cy="-1" r="2.4" fill="#0b1220"/></g>
+                </g>
+              </g>
+              <!-- 眼睛（闭合） -->
+              <g class="eyes-closed">
+                <path d="M277 186q21 10 42 0M341 186q21 10 42 0" fill="none" stroke="#2ee66b" stroke-width="2.6" stroke-linecap="round"/>
+              </g>
+
+              <!-- 嘴巴 -->
+              <g transform="translate(330 250)">
+                <g class="mouth-closed">
+                  <path d="M-24 0 Q-10 -5 0 -2 Q10 -5 24 0 Q10 6 0 5 Q-10 6 -24 0Z" fill="none" stroke="#ffb54a" stroke-width="2.4" stroke-linejoin="round"/>
+                </g>
+                <g class="mouth-open">
+                  <ellipse cx="0" cy="4" rx="15" ry="18" fill="#3a1826" stroke="#ffb54a" stroke-width="2.4"/>
+                  <ellipse cx="0" cy="12" rx="8" ry="6" fill="#a3455a"/>
+                </g>
+              </g>
+
+              <!-- 手机 + 握持的手（打电话场景） -->
+              <g class="hud-phone-group" transform="translate(12 0)">
+                <g class="hud-hand">
+                  <g fill="none" stroke="#ff5d5d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M456 326 L444 308 L434 290 L426 274 L416 258"/>
+                    <path d="M456 326 L436 302 L424 280 L414 260 L404 242"/>
+                    <path d="M456 326 L448 298 L440 274 L432 252 L424 234"/>
+                    <path d="M456 326 L460 300 L456 278 L450 258 L444 240"/>
+                    <path d="M456 326 L472 306 L470 286 L468 268 L464 252"/>
+                    <path d="M436 302 L448 298 L460 300 L472 306"/>
+                  </g>
+                  <g fill="#ff7a7a">
+                    <circle cx="456" cy="326" r="4"/>
+                    <circle cx="444" cy="308" r="3.4"/><circle cx="434" cy="290" r="3.4"/><circle cx="426" cy="274" r="3.4"/><circle cx="416" cy="258" r="3.4"/>
+                    <circle cx="436" cy="302" r="3.4"/><circle cx="424" cy="280" r="3.4"/><circle cx="414" cy="260" r="3.4"/><circle cx="404" cy="242" r="3.4"/>
+                    <circle cx="448" cy="298" r="3.4"/><circle cx="440" cy="274" r="3.4"/><circle cx="432" cy="252" r="3.4"/><circle cx="424" cy="234" r="3.4"/>
+                    <circle cx="460" cy="300" r="3.4"/><circle cx="456" cy="278" r="3.4"/><circle cx="450" cy="258" r="3.4"/><circle cx="444" cy="240" r="3.4"/>
+                    <circle cx="472" cy="306" r="3.4"/><circle cx="470" cy="286" r="3.4"/><circle cx="468" cy="268" r="3.4"/><circle cx="464" cy="252" r="3.4"/>
+                  </g>
+                </g>
+                <rect x="366" y="134" width="52" height="100" rx="7" fill="#182c4c" stroke="#ff5d5d" stroke-width="2.5"/>
+                <path d="M388 143h8" stroke="#3c5a8a" stroke-width="2" stroke-linecap="round"/>
+                <text x="366" y="125" fill="#ff7a7a" font-size="13" font-family="ui-monospace, Consolas, monospace">phone 0.86</text>
+              </g>
+            </svg>
+
+            <div class="hud-alert" aria-hidden="true">!!! DROWSY ALERT !!!</div>
+
+            <div class="hud-panel" id="hudPanel" aria-hidden="true">
+              <div class="hl hl-green">EAR: 0.295</div>
+              <div class="hl hl-cyan">MAR: 0.082</div>
+              <div class="hl hl-white">Blinks/min: 17</div>
+              <div class="hl hl-white">Yawns: 0</div>
+              <div class="hl hl-green">Gaze: center</div>
+              <div class="hl hl-grey">Hand: none</div>
+              <div class="hl hl-white">Gesture: IDLE</div>
+              <div class="hl hl-green hl-strong">Score: 0.00 [NORMAL]</div>
+              <div class="hl hl-fps">30.1 FPS  33 ms</div>
+            </div>
+          </div>
+
+          <div class="hud-tabs" role="tablist" aria-label="切换仪表盘演示场景">
+            <button class="hud-tab" type="button" role="tab" id="tab-normal" aria-selected="true" aria-controls="hudView" data-scene="normal">正常驾驶</button>
+            <button class="hud-tab" type="button" role="tab" id="tab-yawn" aria-selected="false" aria-controls="hudView" tabindex="-1" data-scene="yawn">打哈欠</button>
+            <button class="hud-tab" type="button" role="tab" id="tab-phone" aria-selected="false" aria-controls="hudView" tabindex="-1" data-scene="phone">打电话</button>
+            <button class="hud-tab" type="button" role="tab" id="tab-tired" aria-selected="false" aria-controls="hudView" tabindex="-1" data-scene="tired">重度疲劳</button>
+          </div>
+          <p class="hud-desc" id="hudDesc" aria-live="polite">各项指标正常：视线居中、无分心物品、没有闭眼或哈欠。</p>
+          <p class="hud-caption">界面示意：读数与绘制风格按 <code>main.py</code> 的仪表盘还原，非实拍画面。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 01 核心功能 ===== -->
+  <section class="section" id="features">
+    <div class="container">
+      <header class="section-head reveal">
+        <p class="kicker">01 · 核心功能</p>
+        <h2>从一张脸，读出五种疲劳信号</h2>
+        <p class="lead">所有检测都在本机实时完成：人脸关键点给出眼部与嘴部的几何指标，目标检测与手部骨架补充分心行为与动作语义。</p>
+      </header>
+      <div class="cards">
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg></div>
+          <h3>眨眼与闭眼监测</h3>
+          <p>基于 478 点人脸关键点计算双眼 EAR（眼睛纵横比），实时统计眨眼次数、闭眼持续时间与滚动 60 秒眨眼频率。</p>
+          <p class="card-spec">EAR &lt; 0.21 · 连续 3 帧确认一次眨眼</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-mouth"></use></svg></div>
+          <h3>哈欠检测</h3>
+          <p>用嘴部关键点计算 MAR（嘴部纵横比）。张嘴超过阈值并持续 1.5 秒才计为一次哈欠，0.3 秒以内的短暂回落不会打断计时。</p>
+          <p class="card-spec">MAR &gt; 0.45 · 持续 ≥ 1.5 s</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-scan"></use></svg></div>
+          <h3>视线估计</h3>
+          <p>利用虹膜关键点相对内外眼角的位置，判断视线是否偏离前方（居中 / 左 / 右），偏离时抬高疲劳评分。</p>
+          <p class="card-spec">虹膜 468 / 473 · 阈值 0.3 / 0.7</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></div>
+          <h3>分心物品检测</h3>
+          <p>YOLO11s 检测 COCO 中的手机、杯子与瓶子；每 3 帧推理一次（imgsz=480）并缓存结果，物品靠近面部时立即提醒。</p>
+          <p class="card-spec">COCO 67 / 41 / 39 · 置信度 0.4</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-hand"></use></svg></div>
+          <h3>手部动作识别</h3>
+          <p>MediaPipe 手部 21 点骨架与物品框关联，结合几何阈值与时间滞回，识别握持、举起、打电话、喝水四种动作。</p>
+          <p class="card-spec">21 点骨架 · 握持去抖 3 / 5 帧</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></div>
+          <h3>遮挡感知处理</h3>
+          <p>手、手机或杯瓶遮住眼睛或嘴部时，冻结眨眼 / 哈欠状态机并在遮挡结束后顺延计时，避免遮挡噪声造成误计数。</p>
+          <p class="card-spec">遮挡物仅取置信度 ≥ 0.4 的相关物品框</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-gauge"></use></svg></div>
+          <h3>综合疲劳评分</h3>
+          <p>闭眼、哈欠、眨眼频率、视线与分心行为五个维度加权求和，输出 0–1 的综合评分与三级疲劳状态。</p>
+          <p class="card-spec">权重 0.35 / 0.25 / 0.15 / 0.15 / 0.10</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg></div>
+          <h3>实时仪表盘与报警</h3>
+          <p>摄像头画面上叠加全部读数、眼部与嘴唇关键线、手部骨架和物品框；评分超过 0.7 时显示 DROWSY ALERT 报警。</p>
+          <p class="card-spec">评分 &gt; 0.7 触发 DROWSY ALERT</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 02 识别流程 ===== -->
+  <section class="section section-alt" id="pipeline">
+    <div class="container">
+      <header class="section-head reveal">
+        <p class="kicker">02 · 识别流程</p>
+        <h2>三条检测支路，汇入一个评分模型</h2>
+        <p class="lead">每一帧画面会经过人脸、物品、手部三条支路；各自的推理频率经过取舍，让实时性与准确度保持平衡。</p>
+      </header>
+
+      <div class="flow reveal">
+        <div class="flow-source">
+          <span class="flow-source-icon"><svg class="icon" aria-hidden="true"><use href="#i-camera"></use></svg></span>
+          <div>
+            <strong>摄像头帧</strong>
+            <span>BGR · 水平镜像 · 逐帧读取</span>
+          </div>
+        </div>
+
+        <div class="flow-bus" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="flow-down only-mobile" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></div>
+
+        <div class="flow-tracks">
+          <article class="track">
+            <div class="track-top"><span class="track-num">01</span><span class="track-cadence">每帧</span></div>
+            <h3>人脸关键点</h3>
+            <p class="track-model">MediaPipe Face Landmarker · 478 点（含虹膜）</p>
+            <ul class="track-out">
+              <li>EAR 眼睛纵横比</li>
+              <li>MAR 嘴部纵横比</li>
+              <li>虹膜视线方向</li>
+            </ul>
+          </article>
+          <article class="track">
+            <div class="track-top"><span class="track-num">02</span><span class="track-cadence">每 3 帧</span></div>
+            <h3>目标检测</h3>
+            <p class="track-model">YOLO11s · imgsz=480 · 结果缓存复用</p>
+            <ul class="track-out">
+              <li>手机</li>
+              <li>杯子</li>
+              <li>瓶子</li>
+              <li>靠近面部判定</li>
+            </ul>
+          </article>
+          <article class="track">
+            <div class="track-top"><span class="track-num">03</span><span class="track-cadence">自适应频率</span></div>
+            <h3>手部关键点</h3>
+            <p class="track-model">MediaPipe Hand Landmarker · 21 点</p>
+            <ul class="track-out">
+              <li>握持</li>
+              <li>举起</li>
+              <li>打电话</li>
+              <li>喝水</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="flow-down" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></div>
+        <div class="flow-merge">
+          <span class="flow-merge-label">结果汇总</span>
+          <span class="flow-pill">遮挡判定</span>
+          <span class="flow-pill">眨眼 / 哈欠状态机</span>
+          <span class="flow-pill">手部动作跟踪</span>
+          <span class="flow-pill">物品靠近判定</span>
+        </div>
+        <div class="flow-down" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></div>
+
+        <div class="flow-out">
+          <div class="flow-score">
+            <span class="flow-score-title">FatigueScorer</span>
+            <strong>五维加权综合评分</strong>
+            <span>0–1 评分 · 三级状态判定</span>
+          </div>
+          <span class="flow-arrow" aria-hidden="true"><svg class="icon"><use href="#i-arrow-right"></use></svg></span>
+          <span class="flow-arrow flow-arrow-down" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span>
+          <div class="flow-final">
+            <span class="flow-final-tag">OUTPUT</span>
+            <strong>HUD 仪表盘 &amp; 报警</strong>
+            <span>实时读数叠加 · 评分 &gt; 0.7 显示 DROWSY ALERT</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 03 手部动作 ===== -->
+  <section class="section" id="gestures">
+    <div class="container">
+      <header class="section-head reveal">
+        <p class="kicker">03 · 手部动作识别</p>
+        <h2>握着什么、在做什么，交给几何与时间去判断</h2>
+        <p class="lead">GestureTracker 把逐帧的手部关键点与物品检测框整理成四种带时间维度的驾驶相关动作。</p>
+      </header>
+      <div class="gestures">
+        <article class="gcard reveal">
+          <div class="gcard-head">
+            <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-hand"></use></svg></div>
+            <h3>握持</h3>
+            <span class="gcard-tag">HOLDING</span>
+          </div>
+          <p>判断手机或杯瓶是否被手握持，是后续动作识别的前提。</p>
+          <ul class="criteria">
+            <li>三个几何条件满足其一：物体框与手部框交集 ≥ 物体框面积的 <code>15%</code>；物体中心落在手框外扩 <code>25%</code> 范围内；中心距 ≤ 较大框对角线的 <code>0.70</code> 倍</li>
+            <li>去抖：最近 <code>5</code> 帧中至少 <code>3</code> 帧成立才确认握持</li>
+            <li>物体框从缓存整体消失时保留 <code>1.0 s</code> 宽限期；物品仍在画面中却未关联到手则立即释放</li>
+          </ul>
+        </article>
+        <article class="gcard reveal">
+          <div class="gcard-head">
+            <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-lift"></use></svg></div>
+            <h3>举起</h3>
+            <span class="gcard-tag">LIFTING</span>
+          </div>
+          <p>通过手腕轨迹判断把物品抬向面部的动作，而不是依赖每 3 帧才刷新的检测框。</p>
+          <ul class="criteria">
+            <li>前提：正在握持物品</li>
+            <li><code>1.5 s</code> 时间窗内腕关节 y 的最小二乘斜率 ≥ <code>0.06</code> 脸高/秒，抬升幅度 ≥ <code>0.18</code> 脸高，且手腕高于嘴部</li>
+            <li>触发后保持显示 <code>1.0 s</code>；手腕回落到位后重新武装，一次连续举起只计 1 次</li>
+          </ul>
+        </article>
+        <article class="gcard reveal">
+          <div class="gcard-head">
+            <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></div>
+            <h3>打电话</h3>
+            <span class="gcard-tag">PHONE CALL</span>
+          </div>
+          <p>手机被握持并贴近耳部，持续足够长时间才判定为打电话。</p>
+          <ul class="criteria">
+            <li>手机中心到任一侧耳部锚点（关键点 127 / 356）的距离 &lt; <code>0.55</code> 脸宽</li>
+            <li>条件持续 ≥ <code>0.6 s</code> 激活，断开 <code>0.3 s</code> 后释放</li>
+          </ul>
+        </article>
+        <article class="gcard reveal">
+          <div class="gcard-head">
+            <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-cup"></use></svg></div>
+            <h3>喝水</h3>
+            <span class="gcard-tag">DRINKING</span>
+          </div>
+          <p>杯口凑到嘴边并保持一段时间，判定为喝水动作。</p>
+          <ul class="criteria">
+            <li>物体框上边缘（杯口）与嘴部的垂直距离 &lt; <code>0.12</code> 脸高</li>
+            <li>杯口中心与嘴部的横向偏移 &lt; <code>0.20</code> 脸宽</li>
+            <li>持续 ≥ <code>0.8 s</code> 激活，断开 <code>0.3 s</code> 后释放</li>
+          </ul>
+        </article>
+      </div>
+      <p class="note reveal">
+        <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+        <span>所有距离与位移都按脸宽 / 脸高归一化，不受人与摄像头距离影响；手与物品的关联只使用置信度 ≥ 0.25 的手机 / 杯瓶检测框。动作标签优先级：<code>PHONE CALL</code> › <code>DRINKING</code> › <code>LIFTING</code> › <code>HOLDING</code> › <code>IDLE</code>。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- ===== 04 疲劳评分 ===== -->
+  <section class="section section-alt" id="scoring">
+    <div class="container">
+      <header class="section-head reveal">
+        <p class="kicker">04 · 疲劳评分模型</p>
+        <h2>五维加权，输出 0–1 的综合评分</h2>
+        <p class="lead">每个维度先换算为 0–1 的分项得分，再按权重求和。拖动下方控件，可以直接体验与 <code>FatigueScorer</code> 完全一致的评分逻辑。</p>
+      </header>
+
+      <div class="panel reveal">
+        <div class="panel-head">
+          <h3>评分权重构成</h3>
+          <p>五个维度各自先换算为 0–1 的分项得分，再按下面的权重加权求和（权重合计 1.00）。</p>
+        </div>
+        <div class="wbar" role="img" aria-label="评分权重占比：闭眼时长 35%，哈欠 25%，眨眼频率 15%，视线 15%，分心行为 10%">
+          <div class="wseg" style="--c:var(--s1);flex:35" tabindex="0" data-tip="闭眼时长 · 权重 35%"><span>35%</span></div>
+          <div class="wseg" style="--c:var(--s2);flex:25" tabindex="0" data-tip="哈欠 · 权重 25%"><span>25%</span></div>
+          <div class="wseg" style="--c:var(--s3);flex:15" tabindex="0" data-tip="眨眼频率 · 权重 15%"></div>
+          <div class="wseg" style="--c:var(--s4);flex:15" tabindex="0" data-tip="视线 · 权重 15%"></div>
+          <div class="wseg" style="--c:var(--s5);flex:10" tabindex="0" data-tip="分心行为 · 权重 10%"></div>
+        </div>
+        <ul class="wlegend">
+          <li><i class="sw" style="--c:var(--s1)"></i>闭眼时长 <b class="wval">0.35</b></li>
+          <li><i class="sw" style="--c:var(--s2)"></i>哈欠 <b class="wval">0.25</b></li>
+          <li><i class="sw" style="--c:var(--s3)"></i>眨眼频率 <b class="wval">0.15</b></li>
+          <li><i class="sw" style="--c:var(--s4)"></i>视线 <b class="wval">0.15</b></li>
+          <li><i class="sw" style="--c:var(--s5)"></i>分心行为 <b class="wval">0.10</b></li>
+        </ul>
+        <details class="rules">
+          <summary>查看评分规则表</summary>
+          <div class="table-scroll">
+            <table class="rules-table">
+              <thead>
+                <tr><th scope="col">维度</th><th scope="col">权重</th><th scope="col">分项得分规则（0–1）</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>闭眼时长</td><td class="num">0.35</td><td>闭眼 &gt; 2.0 s → 1.0；&gt; 1.0 s → 0.7；&gt; 0.5 s → 0.4；否则 0</td></tr>
+                <tr><td>哈欠</td><td class="num">0.25</td><td>min(哈欠次数 ÷ 5, 1.0)</td></tr>
+                <tr><td>眨眼频率</td><td class="num">0.15</td><td>&lt; 10 或 &gt; 30 次/分 → 0.8；&lt; 13 或 &gt; 25 次/分 → 0.4；否则 0</td></tr>
+                <tr><td>视线</td><td class="num">0.15</td><td>偏离前方 → 1.0；居中 → 0</td></tr>
+                <tr><td>分心行为</td><td class="num">0.10</td><td>手机靠近 → 1.0；杯 / 瓶靠近 → 0.7；否则 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="rules-note">综合评分 = min(Σ 权重 × 分项得分, 1.0)。评分 &gt; 0.65 为 SEVERE FATIGUE，&gt; 0.35 为 MILD FATIGUE，否则 NORMAL；评分 &gt; 0.70 时触发 DROWSY ALERT 报警。</p>
+        </details>
+      </div>
+
+      <div class="panel reveal" id="simPanel">
+        <div class="panel-head">
+          <h3>评分模拟器</h3>
+          <p>调整输入，实时复现 <code>main.py</code> 中 <code>FatigueScorer.compute()</code> 的计算过程。</p>
+        </div>
+        <div class="sim-grid">
+          <div class="sim-controls">
+            <div class="ctrl">
+              <div class="ctrl-head">
+                <label for="simClosure">闭眼持续时间</label>
+                <output id="simClosureOut" for="simClosure">1.2 s</output>
+              </div>
+              <input type="range" id="simClosure" min="0" max="3" step="0.1" value="1.2">
+              <p class="ctrl-hint">≤ 0.5 s 记 0 · 0.5–1.0 s 记 0.4 · 1.0–2.0 s 记 0.7 · &gt; 2.0 s 记 1.0</p>
+            </div>
+            <div class="ctrl">
+              <div class="ctrl-head">
+                <label for="simYawns">哈欠次数</label>
+                <output id="simYawnsOut" for="simYawns">2 次</output>
+              </div>
+              <input type="range" id="simYawns" min="0" max="6" step="1" value="2">
+              <p class="ctrl-hint">分项得分 = min(次数 ÷ 5, 1.0)</p>
+            </div>
+            <div class="ctrl">
+              <div class="ctrl-head">
+                <label for="simBlink">眨眼频率</label>
+                <output id="simBlinkOut" for="simBlink">11 次/分</output>
+              </div>
+              <input type="range" id="simBlink" min="5" max="36" step="1" value="11">
+              <p class="ctrl-hint">&lt; 10 或 &gt; 30 次/分记 0.8 · 10–12 或 26–30 次/分记 0.4 · 13–25 次/分记 0</p>
+            </div>
+            <div class="ctrl">
+              <div class="ctrl-head">
+                <span class="ctrl-label" id="simGazeLabel">视线方向</span>
+                <output id="simGazeOut">居中 · 记 0</output>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="simGazeLabel">
+                <label><input type="radio" name="simGaze" value="center" checked><span>居中</span></label>
+                <label><input type="radio" name="simGaze" value="off"><span>偏离前方</span></label>
+              </div>
+            </div>
+            <div class="ctrl">
+              <div class="ctrl-head">
+                <span class="ctrl-label" id="simDistLabel">分心行为（手机 / 杯瓶靠近面部）</span>
+                <output id="simDistOut">无 · 记 0</output>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="simDistLabel">
+                <label><input type="radio" name="simDist" value="none" checked><span>无</span></label>
+                <label><input type="radio" name="simDist" value="drink"><span>杯 / 瓶靠近 · 0.7</span></label>
+                <label><input type="radio" name="simDist" value="phone"><span>手机靠近 · 1.0</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sim-result" id="simResult" data-status="mild">
+            <div class="sim-result-top">
+              <div>
+                <p class="sim-result-label">综合疲劳评分</p>
+                <p class="sim-score"><span id="simScore">0.41</span><span class="sim-max">/ 1.00</span></p>
+              </div>
+              <div class="status-pill" id="simStatus">
+                <svg class="icon" aria-hidden="true"><use href="#i-alert-triangle"></use></svg>
+                <span class="pill-label">MILD FATIGUE</span>
+                <span class="pill-zh">轻度疲劳</span>
+              </div>
+            </div>
+
+            <div class="meter" id="simMeter" role="meter" aria-label="综合疲劳评分" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.405" aria-valuetext="0.41，轻度疲劳">
+              <div class="meter-track">
+                <div class="meter-fill" id="simMeterFill" style="width:40.5%"></div>
+                <span class="meter-mark" style="left:35%"></span>
+                <span class="meter-mark" style="left:65%"></span>
+              </div>
+              <div class="meter-scale" aria-hidden="true">
+                <span style="left:0">0</span>
+                <span style="left:35%">0.35 轻度</span>
+                <span style="left:65%">0.65 重度</span>
+                <span style="right:0">1.0</span>
+              </div>
+            </div>
+
+            <div class="sim-alert" id="simAlert" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-alert-octagon"></use></svg>
+              <span>!!! DROWSY ALERT !!!</span>
+            </div>
+
+            <div class="table-scroll">
+              <table class="sim-table">
+                <caption class="sr-only">评分分项明细</caption>
+                <thead>
+                  <tr><th scope="col">维度</th><th scope="col">权重</th><th scope="col">分项得分</th><th scope="col">贡献</th></tr>
+                </thead>
+                <tbody>
+                  <tr data-part="eye"><td><i class="sw" style="--c:var(--s1)"></i>闭眼时长</td><td class="num">0.35</td><td class="num" data-cell="score">0.70</td><td class="num" data-cell="contrib">0.245</td></tr>
+                  <tr data-part="yawn"><td><i class="sw" style="--c:var(--s2)"></i>哈欠</td><td class="num">0.25</td><td class="num" data-cell="score">0.40</td><td class="num" data-cell="contrib">0.100</td></tr>
+                  <tr data-part="blink"><td><i class="sw" style="--c:var(--s3)"></i>眨眼频率</td><td class="num">0.15</td><td class="num" data-cell="score">0.40</td><td class="num" data-cell="contrib">0.060</td></tr>
+                  <tr data-part="gaze"><td><i class="sw" style="--c:var(--s4)"></i>视线</td><td class="num">0.15</td><td class="num" data-cell="score">0.00</td><td class="num" data-cell="contrib">0.000</td></tr>
+                  <tr data-part="distraction"><td><i class="sw" style="--c:var(--s5)"></i>分心行为</td><td class="num">0.10</td><td class="num" data-cell="score">0.00</td><td class="num" data-cell="contrib">0.000</td></tr>
+                </tbody>
+                <tfoot>
+                  <tr><td colspan="3">合计</td><td class="num" id="simTotal">0.405</td></tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 05 工程设计 ===== -->
+  <section class="section" id="engineering">
+    <div class="container">
+      <header class="section-head reveal">
+        <p class="kicker">05 · 工程设计</p>
+        <h2>让演示在真实场景里稳定运行的细节</h2>
+        <p class="lead">遮挡、距离变化、检测频率与时间戳……这些容易被忽略的问题，在代码里都有针对性的处理。</p>
+      </header>
+      <div class="cards cards-eng">
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></div>
+          <h3>遮挡感知的眨眼 / 哈欠状态机</h3>
+          <p>手或高置信度的手机 / 杯瓶框压住眼、嘴区域时冻结状态机，遮挡结束后把计时起点顺延。既避免把遮挡造成的 EAR / MAR 抖动误判为眨眼或哈欠，也防止低置信误检把计数永久冻结。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-ruler"></use></svg></div>
+          <h3>尺度归一化几何判定</h3>
+          <p>手部关联、举起、贴耳、凑嘴等阈值全部相对脸宽 / 脸高，而不是原始像素——人与摄像头距离变化时，判定依然稳定。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-trend"></use></svg></div>
+          <h3>基于腕关节轨迹的“举起”识别</h3>
+          <p>不依赖每 3 帧才更新的检测框：用逐帧腕关节 y 的最小二乘斜率、抬升幅度和终点高度三重条件触发，一次连续举起只计 1 次。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-cpu"></use></svg></div>
+          <h3>自适应推理调度</h3>
+          <p>YOLO 每 3 帧推理一次（imgsz=480）并复用缓存；手部检测在相关物品靠近面部时逐帧运行，其余时候降频到每 2 帧；人脸只渲染眼、虹膜、嘴唇共 80 条线段，替代 478 点全脸网格。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg></div>
+          <h3>MediaPipe 时间戳护栏</h3>
+          <p>人脸与手部检测器各自维护严格递增的时间戳计数器，重复或回退时自动 +1 ms，避免 VIDEO 模式报错，也避免手部跟踪器被悄悄跳过。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg></div>
+          <h3>稳健的交互与失败处理</h3>
+          <p>手部模型文件缺失时软失败，其余检测照常运行；人脸被杯子遮挡时仪表盘保留上一次读数而不是闪回 0；按 <kbd>q</kbd> 或点击窗口关闭按钮都能退出。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 06 快速开始 ===== -->
+  <section class="section section-alt" id="quickstart">
+    <div class="container">
+      <header class="section-head reveal">
+        <p class="kicker">06 · 快速开始</p>
+        <h2>四步在本地运行 Fatigue Demo</h2>
+        <p class="lead">准备 Python 环境和一个摄像头，几分钟内就能看到实时检测画面。</p>
+      </header>
+
+      <div class="quick-grid">
+        <div class="steps">
+          <div class="step reveal">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <h3>获取代码</h3>
+              <div class="code"><code>git clone https://github.com/yyhyy/fatigue_demo.git
+cd fatigue_demo</code><button class="copy-btn" type="button" aria-label="复制命令"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+          </div>
+          <div class="step reveal">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <h3>安装 Python 依赖</h3>
+              <div class="code"><code>pip install -r requirements.txt</code><button class="copy-btn" type="button" aria-label="复制命令"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+              <p class="step-note">需要 Python 3.10 及以上。<code>ultralytics</code> 会自动安装 PyTorch，首次安装体积较大。</p>
+            </div>
+          </div>
+          <div class="step reveal">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <h3>下载模型权重</h3>
+              <p class="step-note">仓库不包含模型文件（共约 30 MB），请下载后放到 <code>main.py</code> 同目录：</p>
+              <div class="table-scroll">
+                <table class="model-table">
+                  <thead>
+                    <tr><th scope="col">文件</th><th scope="col">用途</th><th scope="col">大小</th><th scope="col">下载</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="file-badge">face_landmarker.task</span></td>
+                      <td>人脸 478 点关键点</td>
+                      <td class="num">3.6 MB</td>
+                      <td><a class="dl" href="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" target="_blank" rel="noopener">下载<svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="file-badge">hand_landmarker.task</span></td>
+                      <td>手部 21 点关键点</td>
+                      <td class="num">7.5 MB</td>
+                      <td><a class="dl" href="https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" target="_blank" rel="noopener">下载<svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="file-badge">yolo11s.pt</span></td>
+                      <td>手机 / 杯子 / 瓶子检测</td>
+                      <td class="num">18.4 MB</td>
+                      <td><a class="dl" href="https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt" target="_blank" rel="noopener">下载<svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></a></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="step reveal">
+            <div class="step-num">4</div>
+            <div class="step-body">
+              <h3>运行程序</h3>
+              <div class="code"><code>python main.py</code><button class="copy-btn" type="button" aria-label="复制命令"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+              <p class="step-note">需要可用的摄像头（默认设备 0）。按 <kbd>q</kbd> 或点击窗口关闭按钮退出。想排查手部关联问题，可运行 <code>python diagnose_hand.py</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="side-stack">
+          <div class="panel side-card reveal">
+            <h3>项目结构</h3>
+            <pre class="tree">fatigue_demo/
+├── <span class="t-file">main.py</span>              <span class="t-dim">主程序：检测、跟踪、评分与可视化</span>
+├── <span class="t-file">diagnose_hand.py</span>     <span class="t-dim">手部关联诊断工具</span>
+├── <span class="t-file">requirements.txt</span>     <span class="t-dim">Python 依赖</span>
+├── <span class="t-file">docs/</span>                <span class="t-dim">GitHub Pages 展示页（本页面）</span>
+└── <span class="t-model">模型权重（需自行下载，放在根目录）</span>
+    ├── face_landmarker.task
+    ├── hand_landmarker.task
+    └── yolo11s.pt</pre>
+          </div>
+          <div class="panel side-card reveal">
+            <h3>环境要求</h3>
+            <ul class="checklist">
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>Python 3.10 及以上（已在 3.13 上运行验证）</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>可用的摄像头（默认设备 0）</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>Windows / macOS / Linux</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>推理全部在本地完成，无需联网或云端 API</span></li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ===== 页脚 ===== -->
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="#top" aria-label="回到顶部">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-scan"></use></svg></span>
+        <span class="brand-name">Fatigue<span>Demo</span></span>
+      </a>
+      <p>基于面部动作的实时疲劳驾驶检测计算机视觉项目。<br>Python · OpenCV · MediaPipe · YOLO11s · NumPy</p>
+    </div>
+    <nav class="footer-links" aria-label="页脚导航">
+      <a href="#features">核心功能</a>
+      <a href="#pipeline">识别流程</a>
+      <a href="#gestures">手部动作</a>
+      <a href="#scoring">疲劳评分</a>
+      <a href="#engineering">工程设计</a>
+      <a href="#quickstart">快速开始</a>
+    </nav>
+    <div class="footer-cta">
+      <a class="btn btn-ghost btn-sm" href="https://github.com/yyhyy/fatigue_demo" target="_blank" rel="noopener">
+        <svg class="icon fill" aria-hidden="true"><use href="#i-github"></use></svg>查看源码
+      </a>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/yyhyy/fatigue_demo/issues" target="_blank" rel="noopener">
+        <svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg>问题反馈
+      </a>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <p>© 2026 Fatigue Demo · 页面中的仪表盘为交互示意，实际输出以 <code>main.py</code> 为准。</p>
+    <p>本项目仅供学习与研究，不能替代专业驾驶安全或医疗监测系统。</p>
+  </div>
+</footer>
+
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

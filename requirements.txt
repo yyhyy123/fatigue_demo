@@ -1,0 +1,6 @@
+# Fatigue Demo 运行依赖
+# 已在 Python 3.13 上验证；需要 Python 3.10 及以上
+opencv-python>=4.9
+mediapipe>=0.10
+numpy>=1.24
+ultralytics>=8.3
