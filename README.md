@@ -2,7 +2,7 @@
 
 一个完全在本地运行的计算机视觉项目：结合 MediaPipe 人脸 / 手部关键点与 YOLO11s 目标检测，从眨眼、哈欠、视线、分心物品和手部动作五个维度实时评估驾驶员疲劳状态，并在画面上叠加综合评分与报警。
 
-**项目展示页（GitHub Pages）：** <https://yyhyy.github.io/fatigue_demo/>
+**项目展示页（GitHub Pages）：** <https://yyhyy123.github.io/fatigue_demo/>
 
 ## 功能特性
 
